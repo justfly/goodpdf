@@ -1,0 +1,51 @@
+version: "3.9"
+
+services:
+  goodpdf:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: goodpdf
+    restart: unless-stopped
+    ports:
+      - "3010:3000"
+    environment:
+      - NODE_ENV=production
+      - TZ=Asia/Taipei
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    volumes:
+      - goodpdf-tmp:/app/tmp/uploads
+    networks:
+      - n8n-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # Temp file cleanup cron (runs in same container context)
+  goodpdf-cleanup:
+    image: alpine:3.19
+    container_name: goodpdf-cleanup
+    restart: unless-stopped
+    volumes:
+      - goodpdf-tmp:/app/tmp/uploads
+    environment:
+      - TZ=Asia/Taipei
+    command: >
+      sh -c "
+        echo '*/30 * * * * find /app/tmp/uploads -type f -mmin +30 -delete && find /app/tmp/uploads -type d -empty -not -path /app/tmp/uploads -delete' | crontab - &&
+        crond -f -l 8
+      "
+    networks:
+      - n8n-network
+
+volumes:
+  goodpdf-tmp:
+    name: goodpdf-tmp
+
+networks:
+  n8n-network:
+    external: true
+    name: n8n-docker_default
