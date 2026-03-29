@@ -2,15 +2,16 @@
  * db.ts
  *
  * MySQL 2 connection pool for goodpdf.
+ * DB_HOST should be the Docker container name (e.g., goodpdf-mysql) in Docker environments.
  */
 
 import mysql from "mysql2/promise";
 
 const pool = mysql.createPool({
-  host: process.env.DB_HOST ?? "127.0.0.1",
+  host: process.env.DB_HOST ?? "goodpdf-mysql",
   port: parseInt(process.env.DB_PORT ?? "3306"),
   user: process.env.DB_USER ?? "goodpdf",
-  password: process.env.DB_PASSWORD ?? "",
+  password: process.env.DB_PASSWORD ?? "goodpdf_pass_2026",
   database: process.env.DB_NAME ?? "goodpdf",
   waitForConnections: true,
   connectionLimit: 10,
@@ -19,6 +20,29 @@ const pool = mysql.createPool({
 });
 
 export default pool;
+
+/**
+ * Retry connecting to MySQL until successful or max attempts reached.
+ * Call this at app startup to ensure DB is ready before handling requests.
+ */
+export async function waitForDatabase(maxRetries = 20, delayMs = 3000): Promise<void> {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const conn = await pool.getConnection();
+      await conn.ping();
+      conn.release();
+      console.log(`[db] MySQL connected (attempt ${attempt})`);
+      return;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[db] MySQL not ready (attempt ${attempt}/${maxRetries}): ${msg}`);
+      if (attempt === maxRetries) {
+        throw new Error(`[db] Failed to connect to MySQL after ${maxRetries} attempts`);
+      }
+      await new Promise((res) => setTimeout(res, delayMs));
+    }
+  }
+}
 
 export interface PdfJob {
   id: string;

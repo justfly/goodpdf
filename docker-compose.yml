@@ -1,6 +1,28 @@
 version: "3.9"
 
 services:
+  goodpdf-mysql:
+    image: mysql:8.0
+    container_name: goodpdf-mysql
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-goodpdf_root_2026}
+      - MYSQL_DATABASE=${DB_NAME:-goodpdf}
+      - MYSQL_USER=${DB_USER:-goodpdf}
+      - MYSQL_PASSWORD=${DB_PASSWORD:-goodpdf_pass_2026}
+      - TZ=Asia/Taipei
+    volumes:
+      - goodpdf-mysql-data:/var/lib/mysql
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - n8n-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pgoodpdf_root_2026"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
   goodpdf:
     build:
       context: .
@@ -13,8 +35,16 @@ services:
       - NODE_ENV=production
       - TZ=Asia/Taipei
       - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - DB_HOST=goodpdf-mysql
+      - DB_PORT=${DB_PORT:-3306}
+      - DB_USER=${DB_USER:-goodpdf}
+      - DB_PASSWORD=${DB_PASSWORD:-goodpdf_pass_2026}
+      - DB_NAME=${DB_NAME:-goodpdf}
     volumes:
       - goodpdf-tmp:/app/tmp/uploads
+    depends_on:
+      goodpdf-mysql:
+        condition: service_healthy
     networks:
       - n8n-network
     healthcheck:
@@ -24,7 +54,6 @@ services:
       retries: 3
       start_period: 15s
 
-  # Temp file cleanup cron (runs in same container context)
   goodpdf-cleanup:
     image: alpine:3.19
     container_name: goodpdf-cleanup
@@ -44,6 +73,8 @@ services:
 volumes:
   goodpdf-tmp:
     name: goodpdf-tmp
+  goodpdf-mysql-data:
+    name: goodpdf-mysql-data
 
 networks:
   n8n-network:

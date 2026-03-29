@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  // Enable instrumentation.ts for DB startup wait
+  experimental: {
+    instrumentationHook: true,
+  },
 };
 
 export default nextConfig;
